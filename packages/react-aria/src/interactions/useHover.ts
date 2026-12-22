@@ -20,6 +20,7 @@ import {getEventTarget, nodeContains} from '../utils/shadowdom/DOMFunctions';
 import {getOwnerDocument} from '../utils/domHelpers';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useGlobalListeners} from '../utils/useGlobalListeners';
+import {useIsServerRender} from '../utils/useIsServerRender';
 
 export interface HoverProps extends HoverEvents {
   /** Whether the hover events should be disabled. */
@@ -95,6 +96,17 @@ function setupGlobalTouchEvents() {
  * across browsers and platforms, and ignores emulated mouse events on touch devices.
  */
 export function useHover(props: HoverProps): HoverResult {
+  if (useIsServerRender()) {
+    // Hover handlers are only returned when PointerEvent is supported.
+    return {hoverProps: {}, isHovered: false};
+  }
+
+  // This is safe because useIsServerRender never changes while a component is mounted.
+  // oxlint-disable-next-line react/hooks, react-hooks/rules-of-hooks
+  return useHoverBrowser(props);
+}
+
+function useHoverBrowser(props: HoverProps): HoverResult {
   let {onHoverStart, onHoverChange, onHoverEnd, isDisabled} = props;
 
   let [isHovered, setHovered] = useState(false);

@@ -35,6 +35,7 @@ import {getOwnerDocument, getOwnerWindow} from '../utils/domHelpers';
 import {isMac} from '../utils/platform';
 import {isVirtualClick, isVirtualPointerEvent} from '../utils/isVirtualEvent';
 import {mergeProps} from '../utils/mergeProps';
+import {noop, useIsServerRender} from '../utils/useIsServerRender';
 import {openLink} from '../utils/openLink';
 import {PressResponderContext} from './context';
 import {
@@ -192,6 +193,48 @@ const PRESSABLE_ATTRIBUTE = 'data-react-aria-pressable';
  * of dealing with pointer and keyboard events.
  */
 export function usePress(props: PressHookProps): PressResult {
+  let isServerRender = useIsServerRender();
+  props = usePressResponderContext(props);
+  if (isServerRender) {
+    return getServerPressResult(props);
+  }
+
+  // This is safe because useIsServerRender never changes while a component is mounted.
+  // oxlint-disable-next-line react/hooks, react-hooks/rules-of-hooks
+  return usePressBrowser(props);
+}
+
+function getServerPressResult(props: PressHookProps): PressResult {
+  /* eslint-disable @typescript-eslint/no-unused-vars */
+  let {
+    onPress,
+    onPressChange,
+    onPressStart,
+    onPressEnd,
+    onPressUp,
+    onClick,
+    isDisabled,
+    isPressed,
+    preventFocusOnPress,
+    shouldCancelOnPointerExit,
+    allowTextSelectionOnPress,
+    ref,
+    ...domProps
+  } = props;
+  /* eslint-enable @typescript-eslint/no-unused-vars */
+
+  return {
+    isPressed: isPressed || false,
+    // This is a type error if an option is missing above, because it would end up in the HTML.
+    pressProps: mergeProps(domProps satisfies Record<string, never>, {
+      onKeyDown: noop,
+      onClick: noop,
+      [PRESSABLE_ATTRIBUTE]: true
+    })
+  };
+}
+
+function usePressBrowser(props: PressHookProps): PressResult {
   let {
     onPress,
     onPressChange,
@@ -206,7 +249,7 @@ export function usePress(props: PressHookProps): PressResult {
     allowTextSelectionOnPress,
     ref: domRef,
     ...domProps
-  } = usePressResponderContext(props);
+  } = props;
 
   let [isPressed, setPressed] = useState(false);
   let ref = useRef<PressState>({

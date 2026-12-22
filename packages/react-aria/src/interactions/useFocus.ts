@@ -19,6 +19,7 @@ import {DOMAttributes, FocusableElement, FocusEvents} from '@react-types/shared'
 import {FocusEvent, useCallback} from 'react';
 import {getActiveElement, getEventTarget} from '../utils/shadowdom/DOMFunctions';
 import {getOwnerDocument} from '../utils/domHelpers';
+import {noop, useIsServerRender} from '../utils/useIsServerRender';
 import {useSyntheticBlurEvent} from './utils';
 
 export interface FocusProps<Target = FocusableElement> extends FocusEvents<Target> {
@@ -36,6 +37,24 @@ export interface FocusResult<Target = FocusableElement> {
  * Focus events on child elements will be ignored.
  */
 export function useFocus<Target extends FocusableElement = FocusableElement>(
+  props: FocusProps<Target>
+): FocusResult<Target> {
+  if (useIsServerRender()) {
+    let {isDisabled, onFocus, onBlur, onFocusChange} = props;
+    return {
+      focusProps: {
+        onFocus: !isDisabled && (onFocus || onFocusChange || onBlur) ? noop : undefined,
+        onBlur: !isDisabled && (onBlur || onFocusChange) ? noop : undefined
+      }
+    };
+  }
+
+  // This is safe because useIsServerRender never changes while a component is mounted.
+  // oxlint-disable-next-line react/hooks, react-hooks/rules-of-hooks
+  return useFocusBrowser(props);
+}
+
+function useFocusBrowser<Target extends FocusableElement = FocusableElement>(
   props: FocusProps<Target>
 ): FocusResult<Target> {
   let {isDisabled, onFocus: onFocusProp, onBlur: onBlurProp, onFocusChange} = props;

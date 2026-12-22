@@ -20,6 +20,7 @@ import {DOMAttributes} from '@react-types/shared';
 import {FocusEvent, useCallback, useRef} from 'react';
 import {getActiveElement, getEventTarget, nodeContains} from '../utils/shadowdom/DOMFunctions';
 import {getOwnerDocument} from '../utils/domHelpers';
+import {noop, useIsServerRender} from '../utils/useIsServerRender';
 import {useGlobalListeners} from '../utils/useGlobalListeners';
 
 export interface FocusWithinProps {
@@ -42,6 +43,17 @@ export interface FocusWithinResult {
  * Handles focus events for the target and its descendants.
  */
 export function useFocusWithin(props: FocusWithinProps): FocusWithinResult {
+  if (useIsServerRender()) {
+    let handler = props.isDisabled ? undefined : noop;
+    return {focusWithinProps: {onFocus: handler, onBlur: handler}};
+  }
+
+  // This is safe because useIsServerRender never changes while a component is mounted.
+  // oxlint-disable-next-line react/hooks, react-hooks/rules-of-hooks
+  return useFocusWithinBrowser(props);
+}
+
+function useFocusWithinBrowser(props: FocusWithinProps): FocusWithinResult {
   let {isDisabled, onBlurWithin, onFocusWithin, onFocusWithinChange} = props;
   let state = useRef({
     isFocusWithin: false
