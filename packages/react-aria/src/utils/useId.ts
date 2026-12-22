@@ -26,8 +26,9 @@ let canUseDOM = Boolean(
 // This allows us to clean up the idsUpdaterMap when the id is no longer used.
 // Map is a strong reference, so unused ids wouldn't be cleaned up otherwise.
 // This can happen in suspended components where mount/unmount is not called.
+// Without a DOM (e.g. during server rendering), nothing is ever added to the map.
 let registry;
-if (typeof FinalizationRegistry !== 'undefined') {
+if (canUseDOM && typeof FinalizationRegistry !== 'undefined') {
   registry = new FinalizationRegistry<string>(heldValue => {
     idsUpdaterMap.delete(heldValue);
   });

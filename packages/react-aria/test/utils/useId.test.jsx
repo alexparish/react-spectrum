@@ -18,6 +18,16 @@ describe('useId', function () {
     jest.resetModules();
   });
 
+  it('does not create a registry without a DOM', function () {
+    global.FinalizationRegistry = jest.fn();
+    // useId checks for this method when it loads, to detect whether there is a DOM.
+    document.createElement = undefined;
+    jest.isolateModules(() => require('../../src/utils/useId'));
+    delete document.createElement;
+
+    expect(global.FinalizationRegistry).not.toHaveBeenCalled();
+  });
+
   it('registers once per mounted id and uses an unregister token', function () {
     let register = jest.fn();
     let unregister = jest.fn();
