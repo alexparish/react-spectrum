@@ -43,12 +43,15 @@ export async function harnessHash() {
     ...(await filesIn(path.join(root, 'perf/app'))),
     ...[
       '.parcelrc',
+      '.parcelrc-server',
       'package.json',
       'scenarios.mjs',
       'drivers.mjs',
       'trace.mjs',
       'confirm.mjs',
       'runner.mjs',
+      'server.mjs',
+      'server-worker.mjs',
       'report.mjs',
       'build.mjs',
       'cli.mjs'
@@ -76,6 +79,32 @@ async function artifactHash(dir) {
       )
     )
   );
+}
+
+// Skips the repo's Babel config, as the published packages do, so object spreads stay
+// native. React is not bundled, because servers usually load it from node_modules.
+async function buildServer(dir) {
+  let bundler = new parcel.Parcel({
+    entries: path.join(root, 'perf/app/server.tsx'),
+    config: path.join(root, 'perf/.parcelrc-server'),
+    mode: 'production',
+    env: {NODE_ENV: 'production'},
+    shouldAutoInstall: false,
+    cacheDir: path.join(local, 'cache'),
+    defaultTargetOptions: {shouldScopeHoist: true},
+    targets: {
+      server: {
+        // Parcel only inlines NODE_ENV, which removes development code, outside of Node contexts.
+        context: 'browser',
+        distDir: path.join(dir, 'server'),
+        outputFormat: 'commonjs',
+        includeNodeModules: {react: false, 'react-dom': false},
+        sourceMap: false,
+        engines: {browsers: ['Chrome >= 120']}
+      }
+    }
+  });
+  await bundler.run();
 }
 
 export async function build(name) {
@@ -127,6 +156,7 @@ export async function build(name) {
         throw new Error(`Expected ${pkg} to resolve to source in this checkout.`);
       }
     }
+    await buildServer(dir);
     let git = (...args) =>
       execFileSync('git', args, {cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024}).trim();
     let manifest = {

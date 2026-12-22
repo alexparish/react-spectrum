@@ -11,6 +11,7 @@ import {chromium} from 'playwright';
 import {driver, pause} from './drivers.mjs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import {measureServerTrials} from './server.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import {scenarios, sizes} from './scenarios.mjs';
@@ -236,7 +237,7 @@ async function measureTrials(pages, scenario, arms, block, options, samples, onT
 }
 
 async function diagnose(browser, server, result, dir, isInterrupted) {
-  for (let scenario of result.scenarios) {
+  for (let scenario of result.scenarios.filter(scenario => !scenario.server)) {
     for (let arm of Object.keys(result.builds)) {
       if (isInterrupted()) {
         return;
@@ -290,6 +291,8 @@ export async function run(options) {
   ) {
     throw new Error('Unknown scenario filter. Use `yarn perf list`.');
   }
+  // Server scenarios alone don't need Chromium.
+  let usesBrowser = selected.some(scenario => !scenario.server);
   let builds = {base: await loadBuild(options.base)};
   if (options.candidate) {
     builds.candidate = await loadBuild(options.candidate);
@@ -326,7 +329,7 @@ export async function run(options) {
       memory: os.totalmem(),
       browser: '',
       viewport: {width: 1280, height: 900},
-      mode: options.headed ? 'headed' : 'full Chromium headless'
+      mode: !usesBrowser ? 'Node' : options.headed ? 'headed' : 'full Chromium headless'
     },
     samples: [],
     order: [],
@@ -350,8 +353,10 @@ export async function run(options) {
   let current;
   let pages = {};
   let interrupted = false;
+  let stop = new AbortController();
   let interrupt = () => {
     interrupted = true;
+    stop.abort();
     browser?.close().catch(() => {});
   };
   let checkInterrupted = () => {
@@ -366,9 +371,11 @@ export async function run(options) {
     let begin = Date.now();
     for (let block = 0; block < options.blocks; block++) {
       checkInterrupted();
-      browser = await launch(options);
-      checkInterrupted();
-      result.environment.browser = browser.version();
+      if (usesBrowser) {
+        browser = await launch(options);
+        checkInterrupted();
+        result.environment.browser = browser.version();
+      }
       // A seeded shuffle spreads every scenario across early and late positions in a
       // launch; which arm leads each scenario's ABBA trials alternates between launches.
       for (let [position, scenario] of shuffled(selected, rng).entries()) {
@@ -385,6 +392,18 @@ export async function run(options) {
           started: Date.now() - begin
         });
         console.log(`Block ${block + 1}/${options.blocks} · ${scenario.id} · ${arms.join('/')}`);
+        if (scenario.server) {
+          await measureServerTrials(
+            builds,
+            scenario,
+            arms,
+            block,
+            options,
+            result.samples,
+            stop.signal
+          );
+          continue;
+        }
         for (let arm of arms) {
           pages[arm] = await openPage(browser, server, scenario, arm, options, builds[arm]);
         }
@@ -397,7 +416,7 @@ export async function run(options) {
         pages = {};
         current = undefined;
       }
-      await browser.close();
+      await browser?.close();
       browser = undefined;
       // A bounded, seeded gap is outside all measurement windows.
       await pause(100 + Math.floor(rng() * 100));
@@ -405,7 +424,7 @@ export async function run(options) {
     }
     checkInterrupted();
     result.status = 'complete';
-    if (options.trace) {
+    if (options.trace && usesBrowser) {
       // Traces are separate diagnostic reruns, so their failure or interruption is
       // reported without invalidating the completed measurements.
       try {
@@ -420,7 +439,9 @@ export async function run(options) {
     }
   } catch (error) {
     result.status = 'failed';
-    result.error = error.stack ?? String(error);
+    result.error = interrupted
+      ? 'Run interrupted; partial samples are retained.'
+      : (error.stack ?? String(error));
     if (current?.errors.length) {
       result.error += `\nBrowser errors:\n${current.errors.join('\n')}`;
     }

@@ -198,6 +198,21 @@ export const scenarios = [
     id: 'dnd.type',
     fixture: 'dnd',
     label: 'Baseline: type in keyboard mode beside 200 draggables'
+  },
+  // Server scenarios run in Node processes instead of a browser; see server.mjs.
+  {
+    id: 'server.listing',
+    fixture: 'server',
+    label: 'Server render a listing page with 20 results',
+    metric: 'serverCpu',
+    server: true
+  },
+  {
+    id: 'server.table',
+    fixture: 'server',
+    label: 'Server render 20 table rows with checkboxes, menus, and dialogs',
+    metric: 'serverCpu',
+    server: true
   }
 ];
 
@@ -218,5 +233,6 @@ export const sizes = {
   form: 30,
   dnd: 200,
   reorder: 200,
-  infinite: 500
+  infinite: 500,
+  server: 20
 };

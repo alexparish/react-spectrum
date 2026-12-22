@@ -15,6 +15,13 @@ export function percentile(values, fraction) {
   return sorted[low] + (sorted[Math.ceil(position)] - sorted[low]) * (position - low);
 }
 
+// Drops the fastest and slowest value, so one burst of activity on the machine cannot
+// move the result, while a cost that only some values include still counts.
+export function trimmedMean(values) {
+  let kept = [...values].sort((a, b) => a - b).slice(1, -1);
+  return kept.reduce((sum, value) => sum + value, 0) / kept.length;
+}
+
 // Estimates frames the main thread missed: an interval spanning n frame periods
 // skipped n - 1 frames. The period is the trial's median interval, so it adapts to
 // the display rate and holds while fewer than half the frames are late.
@@ -83,9 +90,9 @@ function topInvoker(samples) {
   return `\`${text.replaceAll('|', '\\|').replaceAll('`', "'")}\``;
 }
 
-function longFrameRows(result) {
+function longFrameRows(result, scenarios) {
   let rows = [];
-  for (let scenario of result.scenarios) {
+  for (let scenario of scenarios) {
     for (let arm of Object.keys(result.builds)) {
       let samples = result.samples.filter(
         sample => sample.scenario === scenario.id && sample.arm === arm
@@ -255,9 +262,9 @@ function launchSection(result) {
   };
   let lines = [
     '',
-    '## Changes by browser launch',
+    '## Changes by launch',
     '',
-    'Each cell is one launch’s paired change in milliseconds (candidate median minus base median), marked B or C for the arm that led that launch’s ABBA trials. The last two columns are medians over launches led by each arm; a consistent gap between them suggests an order effect. A trend across launches suggests drift during the run.',
+    'Each cell is one launch’s paired change in milliseconds (candidate median minus base median), marked B or C for the arm that led that launch’s ABBA trials. The last two columns are medians over launches led by each arm; a consistent gap between them suggests an order effect. A trend across launches suggests drift during the run. For server scenarios, a launch is a new Node process per arm.',
     ''
   ];
   let starts = blocks.map(block =>
@@ -322,6 +329,31 @@ function launchSection(result) {
   return lines;
 }
 
+// Whether both snapshots rendered the same page.
+function serverSection(result) {
+  let scenarios = result.scenarios.filter(scenario => scenario.server);
+  if (!scenarios.length || !result.builds.candidate) {
+    return [];
+  }
+  let lines = [
+    '## Server HTML',
+    '',
+    '| Scenario | Base | Candidate | Identical |',
+    '|---|---:|---:|---|'
+  ];
+  for (let scenario of scenarios) {
+    let [base, candidate] = ['base', 'candidate'].map(arm =>
+      result.samples.find(sample => sample.scenario === scenario.id && sample.arm === arm)
+    );
+    let same = base.htmlHash === candidate.htmlHash;
+    lines.push(
+      `| ${scenario.id} | ${base.htmlBytes} bytes | ${candidate.htmlBytes} bytes | ${same ? 'yes' : '**no**'} |`
+    );
+  }
+  lines.push('');
+  return lines;
+}
+
 // Main-thread breakdowns of the diagnostic trace reruns, within the measured window.
 function traceSection(diagnostics) {
   if (!diagnostics.length) {
@@ -369,18 +401,20 @@ function traceSection(diagnostics) {
 const ms = value => (value === null ? 'unavailable' : `${value.toFixed(2)} ms`);
 
 export function report(result) {
+  let browserScenarios = result.scenarios.filter(scenario => !scenario.server);
+  let usesBrowser = browserScenarios.length > 0;
   let lines = [
     '# React Aria local benchmark',
     '',
-    `${result.started} · Chromium ${result.environment.browser} · React ${result.builds.base.versions.react}`,
+    `${result.started} · ${usesBrowser ? `Chromium ${result.environment.browser}` : `Node ${result.environment.node}`} · React ${result.builds.base.versions.react}`,
     '',
-    `${result.environment.mode ?? 'test'} · ${result.options.cpu ?? 1}× CPU slowdown · ${result.options.scale ?? 1}× workload · ${result.environment.cpu ?? 'CPU not recorded'}`,
+    `${result.environment.mode ?? 'test'} · ${usesBrowser ? `${result.options.cpu ?? 1}× CPU slowdown · ` : ''}${result.options.scale ?? 1}× workload · ${result.environment.cpu ?? 'CPU not recorded'}`,
     '',
     `Base: ${result.builds.base.name} (${result.builds.base.source.sha.slice(0, 10)}).${result.builds.candidate ? ` Candidate: ${result.builds.candidate.name} (${result.builds.candidate.source.sha.slice(0, 10)}).` : ''}`,
     '',
-    `${result.options.blocks} browser-launch blocks × ${result.options.samples} measured trials per arm; ${result.options.warmup} discarded warmups per scenario/arm/block.`,
+    `${result.options.blocks} blocks × ${result.options.samples} measured trials per arm; ${result.options.warmup} discarded warmups per scenario/arm/block.`,
     '',
-    'Times below are medians. Completion uses a two-animation-frame rendering-opportunity proxy, not presented-pixel timing. Scrolling and continuous resizing use the mean rAF interval within each trial, not compositor frame delivery.',
+    `Times below are medians.${usesBrowser ? ' Completion uses a two-animation-frame rendering-opportunity proxy, not presented-pixel timing. Scrolling and continuous resizing use the mean rAF interval within each trial, not compositor frame delivery.' : ''}`,
     '',
     'Decision thresholds are exploratory defaults, not calibrated merge criteria. Changes are Hodges–Lehmann estimates of the per-block paired change, with exact Wilcoxon signed-rank intervals at the smallest achievable confidence of at least 95%; fewer than six blocks cannot reach 95% and are always inconclusive. Multiple scenarios are exploratory comparisons, not a family-wide significance test.',
     ''
@@ -426,8 +460,10 @@ export function report(result) {
     let metric = scenario.metric ?? 'opportunity';
     if (result.builds.candidate) {
       let comparison = compare(samples, metric, {
+        // Server renders take a few milliseconds, so only the relative threshold applies.
         absolute:
-          metric === 'frameMean' ? result.options.frameThreshold : result.options.absoluteThreshold,
+          {frameMean: result.options.frameThreshold, serverCpu: 0}[metric] ??
+          result.options.absoluteThreshold,
         relative: result.options.relativeThreshold
       });
       result.comparisons[scenario.id] = comparison;
@@ -445,15 +481,17 @@ export function report(result) {
       );
     }
   }
+  lines.push(...launchSection(result), '', ...serverSection(result));
+  if (!usesBrowser) {
+    return lines.join('\n');
+  }
   lines.push(
-    ...launchSection(result),
-    '',
     '## Supporting measurements',
     '',
     '| Scenario / arm | Semantic ready median | Trials with Event Timing entries | Observed interaction max* | rAF interval p95 median | Worst rAF interval | Missed frames median | DOM mutations median‡ |',
     '|---|---:|---:|---:|---:|---:|---:|---:|'
   );
-  for (let scenario of result.scenarios) {
+  for (let scenario of browserScenarios) {
     for (let arm of Object.keys(result.builds)) {
       let samples = result.samples.filter(
         sample => sample.scenario === scenario.id && sample.arm === arm
@@ -490,7 +528,7 @@ export function report(result) {
     '',
     '| Scenario / arm | Trials with long frames† | Longest frame | Blocking | Script | Style and layout | Forced style and layout | Top script invoker |',
     '|---|---:|---:|---:|---:|---:|---:|---|',
-    ...longFrameRows(result),
+    ...longFrameRows(result, browserScenarios),
     '',
     '†Long Animation Frames (LoAF) reports only frames of at least 50 ms, and lists scripts only when they run for at least 5 ms. Except for the longest frame, columns are medians over trials with long frames, summed across each trial’s long frames that overlap its measurement window. Trials without entries had no long frame; that is not a zero cost. Blocking is each frame’s time beyond 50 ms. Invokers name the event, callback, or timer that ran the script; script sources are minified production code.',
     '',

@@ -15,7 +15,8 @@ import {
   random,
   report,
   shuffled,
-  signedRankInterval
+  signedRankInterval,
+  trimmedMean
 } from '../report.mjs';
 import {test} from 'node:test';
 
@@ -395,7 +396,7 @@ test('reports show each launch’s paired change, leading arm, and start time', 
       }))
     })
   );
-  assert.match(text, /## Changes by browser launch/);
+  assert.match(text, /## Changes by launch/);
   assert.match(text, /Launch start times, in minutes into the run: 0\.0, 1\.5, 3\.0, 4\.5\./);
   assert.match(
     text,
@@ -409,7 +410,7 @@ test('observation-only runs have no per-launch changes', () => {
       builds: {base: {name: 'base', versions: {react: 'test'}, source: {sha: '1234567890'}}}
     })
   );
-  assert.doesNotMatch(text, /Changes by browser launch/);
+  assert.doesNotMatch(text, /Changes by launch/);
 });
 
 test('reports break down diagnostic traces and keep failures visible', () => {
@@ -452,4 +453,44 @@ test('DOM mutation counts appear beside the other supporting measurements', () =
     metrics: {...sample.metrics, mutations: 12, nodesChanged: 30}
   }));
   assert.match(report(result), /\| 12 \(30 nodes\) \|/);
+});
+
+test('server scenarios report CPU time, HTML differences, and no browser measurements', () => {
+  let sample = (block, arm, serverCpu, htmlHash = 'same') => ({
+    scenario: 'server.listing',
+    block,
+    arm,
+    htmlBytes: 44000,
+    htmlHash,
+    metrics: {serverCpu}
+  });
+  let build = {versions: {react: 'test'}, source: {sha: '1234567890'}};
+  let result = {
+    status: 'complete',
+    started: 'test',
+    environment: {node: 'v24.0.0'},
+    options: {blocks: 8, samples: 1, warmup: 0},
+    builds: {base: {...build, name: 'base'}, candidate: {...build, name: 'candidate'}},
+    scenarios: [{id: 'server.listing', fixture: 'server', metric: 'serverCpu', server: true}],
+    samples: Array.from({length: 8}, (_, block) => [
+      sample(block, 'base', 10),
+      sample(block, 'candidate', 9)
+    ]).flat()
+  };
+  let markdown = report(result);
+  // A 1 ms change is far below the browser's 8 ms floor.
+  assert.equal(result.comparisons['server.listing'].verdict, 'improvement detected');
+  assert.match(markdown, /server\.listing \| 44000 bytes \| 44000 bytes \| yes/);
+  assert.doesNotMatch(markdown, /CPU slowdown|animation-frame/);
+  assert.doesNotMatch(markdown, /Chromium|Event Timing|undefined|NaN/);
+
+  for (let sample of result.samples.filter(sample => sample.arm === 'candidate')) {
+    sample.htmlHash = 'different';
+  }
+  assert.match(report(result), /44000 bytes \| \*\*no\*\*/);
+});
+
+test('trimmed means drop one burst but keep a recurring cost', () => {
+  assert.equal(trimmedMean([10, 10, 10, 10, 90]), 10);
+  assert.equal(trimmedMean([10, 10, 13, 13, 13, 10]), 11.5);
 });

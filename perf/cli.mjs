@@ -25,11 +25,11 @@ const help = `React Aria local production benchmarks
 
 Options:
   --scenario listbox.focus,table   Run named actions or entire fixtures
-  --blocks 8                      Independent browser launches (even when comparing; smoke: 2)
+  --blocks 8                      Independent browser or Node launches (even when comparing; smoke: 2)
   --samples 5                     Measured trials per arm/scenario/block (smoke: 1)
   --warmup 2                      Discarded trials per arm/scenario/block (smoke: 1)
   --scale 1                       Integer workload multiplier (1–10)
-  --cpu 1                         CPU slowdown factor (1–20); not a device model
+  --cpu 1                         Browser CPU slowdown factor (1–20); not a device model
   --seed 2026                     Reproducible scenario order, arm order, and gaps
   --runs 20                       Runs for validate (A/A, default 20) or confirm (default 1)
   --results <id>                  Completed compare run for confirm to repeat

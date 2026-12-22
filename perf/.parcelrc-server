@@ -1,0 +1,6 @@
+{
+  "extends": "./.parcelrc",
+  "transformers": {
+    "*.{js,mjs,jsm,jsx,es6,cjs,ts,tsx}": ["@parcel/transformer-js"]
+  }
+}

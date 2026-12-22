@@ -2,7 +2,7 @@
 
 Good performance benchmarks for the web should measure things that actually affect the user's experience: how quickly components appear, how promptly interactions update the screen, and how smoothly collections scroll. Useful measurements require representative workloads in realistic environments.
 
-The suite builds production React and React Aria with Parcel and runs evaluations in Chromium through Playwright. It runs locally, with no CI integration. Snapshots and results stay in the git-ignored `perf/.local/` directory.
+The suite builds production React and React Aria with Parcel and runs evaluations in Chromium through Playwright, except for server rendering, which runs in Node. It runs locally, with no CI integration. Snapshots and results stay in the git-ignored `perf/.local/` directory.
 
 - [When to use it](#when-to-use-it)
 - [Quick start](#quick-start)
@@ -119,6 +119,7 @@ A filter accepts an exact scenario ID or a whole fixture, separated by commas. F
 | `form` | 30 mixed text fields, checkboxes, and switches | Mount, type in a controlled field |
 | `reorder` | 200 GridList items with drag buttons and `useDragAndDrop` reordering | Start a keyboard drag, move the drop target, drop |
 | `dnd` | 200 draggable cards beside an independently controlled text field | Type after pointer input, plus a baseline that types while already in keyboard mode |
+| `server` | A listing page with navigation, search, filters, 20 results with a link and button each, and a form; a 20-row `table-cells` table. Overlays are closed. | Render each in Node (`server.listing`, `server.table`) |
 
 `table-measured` uses `estimatedRowHeight: 32` and rows containing two, four, or six wrapping labels. Its discrete actions change the labels column from 300 to 100 px, widen it back, resize another column from 150 to 170 px while labels remain narrow, or narrow the container from 1,000 to 800 px. Container actions first fit the labels column, so it shares the flexible width equally with the review column: 199 px each at 1,000 px and 99 px each at 800 px. Narrowing the container therefore rewraps labels and changes row heights, as a sidebar opening beside a wrapping column would. `table-measured.resize-animation` starts from the same fitted layout and animates container width between 1,000 and 800 px over five 600 ms legs, ending at 800 px. This exercises repeated ResizeObserver, table context updates, and row remeasurement during a sidebar animation; it does not drive a column resize handle. Completion requires the animation to end, three stable layout frames, the requested column widths, natural content heights, and contiguous rows filling the viewport.
 
@@ -149,7 +150,7 @@ Each run saves these files under `perf/.local/results/<results-id>/`:
 
 | File | Contents |
 | --- | --- |
-| `report.md` | Comparison verdicts, changes by browser launch, and supporting measurements |
+| `report.md` | Comparison verdicts, changes by launch, and supporting measurements |
 | `results.json` | Raw samples, timestamps, ordering, build fingerprints, options, and machine/browser metadata |
 | `*.trace.json` | Separate diagnostic reruns, when `--trace` is requested |
 | `failure.png` | A failure screenshot when the active page can be captured |
@@ -158,18 +159,19 @@ Failed or interrupted measurements retain partial results but produce no compari
 
 ### Primary metrics and verdicts
 
-Lower values are better for both primary metrics:
+Lower values are better for all primary metrics:
 
 | Metric | Used for | Meaning |
 | --- | --- | --- |
 | `opportunity` | Discrete actions | Time from the initiating trusted event to two animation-frame callbacks after the expected DOM/focus state is observed. A rendering-opportunity proxy, not proof that pixels were presented. |
 | `frameMean` | `table.scroll`, `table.scroll-deep`, `variable.scroll`, `variable.scroll-deep`, `infinite.scroll`, `table-measured.resize-drag`, `table-measured.resize-animation` | Mean animation-frame callback interval within a trial. Measures main-thread callback cadence, not compositor frame delivery. The action's total duration is not the score. |
+| `serverCpu` | `server.listing`, `server.table` | CPU time of the Node process per server render, including garbage collection and compilation on other threads. |
 
 Base and candidate columns show medians of trial values. **Paired change** is estimated from each launch's candidate median minus its base median, so it may differ from subtracting the two displayed columns. Negative changes favor the candidate. The interval describes uncertainty in that paired change.
 
 `frameMean` cannot fall below the display's refresh period, such as 8.33 ms at 120 Hz. When every frame's work fits in that budget, both arms score the refresh period and the comparison is within threshold however much the work changed. It detects only work that delays frames, so it cannot show an improvement in a scenario whose base already scores the refresh period. Compare base values with the refresh period before drawing conclusions; `--cpu` lifts some scenarios off it, by an amount that depends on the machine.
 
-The practical threshold is the larger of **8 ms or 5% of the base median** for `opportunity`, and **0.25 ms or 5%** for `frameMean`. These are exploratory defaults, not calibrated merge budgets. Override them with `--absolute-threshold`, `--relative-threshold`, and `--frame-threshold` after investigating noise on your machine.
+The practical threshold is the larger of **8 ms or 5% of the base median** for `opportunity`, and **0.25 ms or 5%** for `frameMean`. For `serverCpu` it is **5%**, with no minimum time. These are exploratory defaults, not calibrated merge budgets. Override them with `--absolute-threshold`, `--relative-threshold`, and `--frame-threshold` after investigating noise on your machine.
 
 | Verdict | Meaning |
 | --- | --- |
@@ -182,7 +184,7 @@ Fewer than six launches always produce inconclusive verdicts, regardless of inne
 
 ## Investigate unexpected results
 
-Start with the report's **Changes by browser launch** table. A trend can indicate drift, a gap between base-led and candidate-led launches can indicate an order effect, and an isolated extreme launch shows where a result may be sensitive to noise.
+Start with the report's **Changes by launch** table. A trend can indicate drift, a gap between base-led and candidate-led launches can indicate an order effect, and an isolated extreme launch shows where a result may be sensitive to noise.
 
 Compare a build with itself (A/A) to inspect noise under the same workload and settings:
 
@@ -229,6 +231,8 @@ For fixture or driver changes, also run `yarn perf smoke --scenario <filter>`. F
 3. Add its action under the fixture in [`drivers.mjs`](drivers.mjs). Use `prepare` for unmeasured prerequisites, `spec` for serializable input and completion conditions, `verify` for post-measurement assertions, and `cleanup` to undo state that outlives the fixture, such as an active drag. The runner sends the input described by `spec`; use `input` only for custom sequences.
 4. Run the unit tests, type-check, and `yarn perf smoke --scenario <id>`.
 
+Server scenarios have no driver. Instead of steps 1 and 3, add a page named after the action in [`app/server.tsx`](app/server.tsx), and set `server: true` and `metric: 'serverCpu'` in `scenarios.mjs`.
+
 Completion conditions should describe the actual requested result, including focus or layout settling when relevant. Prepare deterministic data outside the measurement window, while keeping the application work caused by the action inside it. Rebuild both snapshots before comparing with a changed fixture or driver.
 
 ### Validate the measurement system
@@ -257,11 +261,11 @@ Check whether the injected effects are detected. An undetected `frame` effect me
 
 ### Trial lifecycle and statistics
 
-Each block launches a new Chromium process. Each scenario gets a fresh context and page per arm, with both pages kept open while trials alternate in ABBA order (AB, BA, AB, …). Which arm leads alternates across blocks. A seed controls scenario shuffles, leading-arm order, and short gaps between launches.
+Each block launches a new Chromium process (or, for [server scenarios](#server-rendering), a new Node process per arm). Each scenario gets a fresh context and page per arm, with both pages kept open while trials alternate in ABBA order (AB, BA, AB, …). Which arm leads alternates across blocks. A seed controls scenario shuffles, leading-arm order, and short gaps between launches.
 
 Before every trial, the fixture is unmounted and recreated in the same document. Fonts, setup, and prerequisite interactions settle outside the timing window. Warmups exercise the same action and are discarded. These are **warm browser/module-cache measurements on fresh component instances**; datasets and fixture modules are already loaded. They do not represent a component's first-ever execution.
 
-The independent observations are browser launches. For each launch, the candidate's median trial is compared with the base's median trial. The reported change is the [Hodges–Lehmann estimate](https://en.wikipedia.org/wiki/Hodges%E2%80%93Lehmann_estimator) (median of pairwise averages) of those launch-level changes. Its [Wilcoxon signed-rank](https://en.wikipedia.org/wiki/Wilcoxon_signed-rank_test) interval uses the smallest achievable confidence at or above 95%: 96.1% with the default eight blocks. There is no p95 interaction-latency verdict.
+The independent observations are launches. For each launch, the candidate's median trial is compared with the base's median trial. The reported change is the [Hodges–Lehmann estimate](https://en.wikipedia.org/wiki/Hodges%E2%80%93Lehmann_estimator) (median of pairwise averages) of those launch-level changes. Its [Wilcoxon signed-rank](https://en.wikipedia.org/wiki/Wilcoxon_signed-rank_test) interval uses the smallest achievable confidence at or above 95%: 96.1% with the default eight blocks. There is no p95 interaction-latency verdict.
 
 ### Timing boundaries and supporting measurements
 
@@ -277,6 +281,16 @@ Timing begins at the trusted browser event timestamp, excluding Playwright's loc
 | DOM mutations | Mutation records and nodes added/removed from input to rendering opportunity. Helps identify changed DOM work even when timing is noisy; does not capture re-renders that leave the DOM unchanged. |
 
 Long-frame summary columns are medians over trials with entries, summed across each trial's overlapping long frames, except for the longest-frame maximum. The report also shows coverage so missing observations remain visible.
+
+### Server rendering
+
+`server` scenarios don't need Chromium and ignore `--cpu`, `--headed`, and `--trace`. The listing page and the table are separate because a table costs far more to render than other controls, so on a shared page the number of rows would decide the result. `--scale` multiplies results and rows.
+
+Each launch starts a new Node process per arm. Both render the page 300 times to warm up, then take turns of three renders in ABBA order, returning to the event loop after each render as a server does between requests. A trial is the mean of ten turns per arm, without the fastest and slowest. That includes frequent garbage collection, but mostly leaves out rare full collections.
+
+Like the published packages, the library is compiled without the repo's Babel config. It is then bundled and minified, as in an app that bundles its server code. React runs from `node_modules` in production mode and streams with `renderToPipeableStream`, as React Router and the Next.js App Router do in Node. Every result or table row must be present, and the report shows whether both snapshots rendered identical HTML.
+
+With the default settings, changes under about 10% may be inconclusive. For smaller ones, use for example `--blocks 24 --relative-threshold 0.02`. Concurrent requests, Suspense, and data loading are not covered.
 
 ### Fixture completion checks
 

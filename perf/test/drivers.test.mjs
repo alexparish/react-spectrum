@@ -10,11 +10,14 @@ import {driver, drivers} from '../drivers.mjs';
 import {scenarios, sizes} from '../scenarios.mjs';
 import {test} from 'node:test';
 
+// Server scenarios have no browser input to drive.
+const browserScenarios = scenarios.filter(scenario => !scenario.server);
+
 test('every scenario has a driver and every driver action is a listed scenario', () => {
-  for (let scenario of scenarios) {
+  for (let scenario of browserScenarios) {
     assert.doesNotThrow(() => driver(scenario), scenario.id);
   }
-  let listed = new Set(scenarios.map(scenario => scenario.id));
+  let listed = new Set(browserScenarios.map(scenario => scenario.id));
   for (let [fixture, {actions}] of Object.entries(drivers)) {
     for (let name of Object.keys(actions)) {
       assert.ok(listed.has(`${fixture}.${name}`), `${fixture}.${name} is not in scenarios.mjs`);
@@ -24,7 +27,7 @@ test('every scenario has a driver and every driver action is a listed scenario',
 });
 
 test('armed specs are serializable and describe their measured input', () => {
-  for (let scenario of scenarios) {
+  for (let scenario of browserScenarios) {
     for (let scale of [1, 3]) {
       let {action} = driver(scenario);
       let spec = action.spec(sizes[scenario.fixture] * scale);
