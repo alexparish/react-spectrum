@@ -823,7 +823,9 @@ module.exports = new Transformer({
               t.isJSXElement(ret) ||
               t.isJSXFragment(ret) ||
               isReactCall(path.get('argument'), 'cloneElement') ||
-              isReactCall(path.get('argument'), 'createPortal', 'react-dom')
+              isReactCall(path.get('argument'), 'createPortal', 'react-dom') ||
+              // From useDOMElement in react-aria-components. This matches by name.
+              t.isIdentifier(ret?.callee, {name: 'renderElement'})
             ) {
               returnsJSX = true;
             }

@@ -30,6 +30,7 @@ import {
   StyleProps,
   StyleRenderProps,
   useContextProps,
+  useDOMElement,
   useRenderProps
 } from './utils';
 import {Collection} from 'react-aria/Collection';
@@ -1213,17 +1214,6 @@ class TableColumnNode extends CollectionNode<unknown> {
   static readonly type = 'column';
 }
 
-let ColumnElementType = forwardRef(function ColumnElementType(
-  props: any,
-  ref: ForwardedRef<Element>
-) {
-  let {isVirtualized} = useContext(CollectionRendererContext);
-  if (isVirtualized) {
-    return <dom.div {...props} ref={ref} />;
-  }
-  return <dom.th {...props} ref={ref} />;
-});
-
 /**
  * A column within a `<Table>`.
  */
@@ -1302,12 +1292,16 @@ export const Column = /*#__PURE__*/ createLeafComponent(
     let DOMProps = filterDOMProps(props as any, {global: true});
     delete DOMProps.id;
 
-    return (
-      <ColumnElementType
+    let ElementType = isVirtualized ? ('div' as const) : ('th' as const);
+
+    let [domRef, renderElement] = useDOMElement(ElementType, renderProps.render, ref);
+
+    return renderElement(
+      <ElementType
         {...mergeProps(DOMProps, columnHeaderProps, focusProps, hoverProps)}
         {...renderProps}
         style={style}
-        ref={ref as any}
+        ref={domRef}
         data-hovered={isHovered || undefined}
         data-pressed={isPressed || undefined}
         data-focused={isFocused || undefined}
@@ -1324,7 +1318,7 @@ export const Column = /*#__PURE__*/ createLeafComponent(
           ]}>
           {renderProps.children}
         </Provider>
-      </ColumnElementType>
+      </ElementType>
     );
   }
 );
@@ -1895,6 +1889,9 @@ export const Row = /*#__PURE__*/ createBranchComponent(
       dragButtonRef
     );
 
+    let ElementType = isVirtualized ? ('div' as const) : ('tr' as const);
+    let [domRef, renderElement] = useDOMElement(ElementType, renderProps.render, ref);
+
     return (
       <>
         {dropIndicator && !dropIndicator.isHidden && (
@@ -1912,74 +1909,76 @@ export const Row = /*#__PURE__*/ createBranchComponent(
             </TableCellElementType>
           </TableRowElementType>
         )}
-        <TableRowElementType
-          {...mergeProps(
-            DOMProps,
-            renderProps,
-            rowProps,
-            focusProps,
-            focusEventProps,
-            hoverProps,
-            draggableSlotProps.itemProps,
-            focusWithinProps
-          )}
-          ref={ref as any}
-          data-disabled={states.isDisabled || undefined}
-          data-selected={states.isSelected || undefined}
-          data-hovered={isHovered || undefined}
-          data-focused={states.isFocused || undefined}
-          data-focus-visible={isFocusVisible || undefined}
-          data-pressed={states.isPressed || undefined}
-          data-dragging={isDragging || undefined}
-          data-drop-target={dropIndicator?.isDropTarget || undefined}
-          data-selection-mode={
-            state.selectionManager.selectionMode === 'none'
-              ? undefined
-              : state.selectionManager.selectionMode
-          }
-          data-focus-visible-within={isFocusVisibleWithin || undefined}
-          data-expanded={isExpanded || undefined}
-          data-has-child-items={hasChildItems || undefined}
-          data-level={item.level + 1}>
-          <Provider
-            values={[
-              [
-                CheckboxContext,
-                {
-                  slots: {
-                    [DEFAULT_SLOT]: {},
-                    selection: checkboxProps
-                  }
-                }
-              ],
-              [
-                CheckboxFieldContext,
-                {
-                  slots: {
-                    [DEFAULT_SLOT]: {},
-                    selection: checkboxProps
-                  }
-                }
-              ],
-              [
-                ButtonContext,
-                {
-                  slots: {
-                    [DEFAULT_SLOT]: {},
-                    chevron: expandButtonProps,
-                    drag: {
-                      ...draggableSlotProps.dragButtonProps,
-                      ref: dragButtonRef
+        {renderElement(
+          <ElementType
+            {...mergeProps(
+              DOMProps,
+              renderProps,
+              rowProps,
+              focusProps,
+              focusEventProps,
+              hoverProps,
+              draggableSlotProps.itemProps,
+              focusWithinProps
+            )}
+            ref={domRef}
+            data-disabled={states.isDisabled || undefined}
+            data-selected={states.isSelected || undefined}
+            data-hovered={isHovered || undefined}
+            data-focused={states.isFocused || undefined}
+            data-focus-visible={isFocusVisible || undefined}
+            data-pressed={states.isPressed || undefined}
+            data-dragging={isDragging || undefined}
+            data-drop-target={dropIndicator?.isDropTarget || undefined}
+            data-selection-mode={
+              state.selectionManager.selectionMode === 'none'
+                ? undefined
+                : state.selectionManager.selectionMode
+            }
+            data-focus-visible-within={isFocusVisibleWithin || undefined}
+            data-expanded={isExpanded || undefined}
+            data-has-child-items={hasChildItems || undefined}
+            data-level={item.level + 1}>
+            <Provider
+              values={[
+                [
+                  CheckboxContext,
+                  {
+                    slots: {
+                      [DEFAULT_SLOT]: {},
+                      selection: checkboxProps
                     }
                   }
-                }
-              ],
-              [SelectionIndicatorContext, {isSelected: states.isSelected}],
-              [RowFocusContext, {isFocusVisibleWithinRow: isFocusVisibleWithin}]
-            ]}>
-            <CollectionBranch collection={state.collection} parent={item} />
-          </Provider>
-        </TableRowElementType>
+                ],
+                [
+                  CheckboxFieldContext,
+                  {
+                    slots: {
+                      [DEFAULT_SLOT]: {},
+                      selection: checkboxProps
+                    }
+                  }
+                ],
+                [
+                  ButtonContext,
+                  {
+                    slots: {
+                      [DEFAULT_SLOT]: {},
+                      chevron: expandButtonProps,
+                      drag: {
+                        ...draggableSlotProps.dragButtonProps,
+                        ref: dragButtonRef
+                      }
+                    }
+                  }
+                ],
+                [SelectionIndicatorContext, {isSelected: states.isSelected}],
+                [RowFocusContext, {isFocusVisibleWithinRow: isFocusVisibleWithin}]
+              ]}>
+              <CollectionBranch collection={state.collection} parent={item} />
+            </Provider>
+          </ElementType>
+        )}
       </>
     );
   },
@@ -2186,10 +2185,14 @@ export const Cell = /*#__PURE__*/ createLeafComponent(
     let DOMProps = filterDOMProps(props as any, {global: true});
     delete DOMProps.id;
 
-    return (
-      <TableCellElementType
+    let ElementType = isVirtualized ? ('div' as const) : ('td' as const);
+
+    let [domRef, renderElement] = useDOMElement(ElementType, renderProps.render, ref);
+
+    return renderElement(
+      <ElementType
         {...mergeProps(DOMProps, renderProps, gridCellProps, focusProps, hoverProps)}
-        ref={ref as any}
+        ref={domRef}
         data-focused={isFocused || undefined}
         data-focus-visible={isFocusVisible || undefined}
         data-focus-visible-within-row={isFocusVisibleWithinRow || undefined}
@@ -2204,7 +2207,7 @@ export const Cell = /*#__PURE__*/ createLeafComponent(
         <CollectionRendererContext.Provider value={DefaultCollectionRenderer}>
           {renderProps.children}
         </CollectionRendererContext.Provider>
-      </TableCellElementType>
+      </ElementType>
     );
   }
 );

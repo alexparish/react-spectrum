@@ -27,6 +27,7 @@ import {
   RenderProps,
   SlotProps,
   useContextProps,
+  useDOMElement,
   useRenderProps,
   useSlot,
   useSlottedContext
@@ -503,10 +504,12 @@ export const RadioButton = /*#__PURE__*/ (forwardRef as forwardRefType)(function
   delete DOMProps.id;
   delete DOMProps.onClick;
 
-  return (
-    <dom.label
+  let [domRef, renderElement] = useDOMElement('label', renderProps.render, ref);
+
+  return renderElement(
+    <label
       {...mergeProps(DOMProps, labelProps, hoverProps, renderProps)}
-      ref={ref}
+      ref={domRef}
       style={{...renderProps.style, ...getAnchorStyles(anchorName, renderProps.style)}}
       data-selected={isSelected || undefined}
       data-pressed={isPressed || undefined}
@@ -525,6 +528,6 @@ export const RadioButton = /*#__PURE__*/ (forwardRef as forwardRefType)(function
         />
       </VisuallyHidden>
       {renderProps.children}
-    </dom.label>
+    </label>
   );
 });

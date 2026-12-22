@@ -1,9 +1,9 @@
 import {
   ClassNameOrFunction,
   ContextValue,
-  dom,
   StyleRenderProps,
   useContextProps,
+  useDOMElement,
   useRenderProps
 } from './utils';
 import {HoverEvents} from '@react-types/shared';
@@ -63,11 +63,13 @@ export const TextArea = forwardRef(function TextArea(
     defaultClassName: 'react-aria-TextArea'
   });
 
-  return (
-    <dom.textarea
+  let [domRef, renderElement] = useDOMElement('textarea', renderProps.render, ref);
+
+  return renderElement(
+    <textarea
       {...mergeProps(filterHoverProps(props), focusProps, hoverProps)}
       {...renderProps}
-      ref={ref}
+      ref={domRef}
       data-focused={isFocused || undefined}
       data-disabled={props.disabled || undefined}
       data-hovered={isHovered || undefined}

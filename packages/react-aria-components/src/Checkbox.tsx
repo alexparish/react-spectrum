@@ -27,6 +27,7 @@ import {
   RenderProps,
   SlotProps,
   useContextProps,
+  useDOMElement,
   useRenderProps,
   useSlot,
   useSlottedContext
@@ -538,10 +539,12 @@ export const CheckboxButton = /*#__PURE__*/ (forwardRef as forwardRefType)(funct
   delete DOMProps.id;
   delete DOMProps.onClick;
 
-  return (
-    <dom.label
+  let [domRef, renderElement] = useDOMElement('label', renderProps.render, ref);
+
+  return renderElement(
+    <label
       {...mergeProps(DOMProps, labelProps, hoverProps, renderProps)}
-      ref={ref}
+      ref={domRef}
       style={{...renderProps.style, ...getAnchorStyles(anchorName, renderProps.style)}}
       slot={props.slot || undefined}
       data-selected={isSelected || undefined}
@@ -562,6 +565,6 @@ export const CheckboxButton = /*#__PURE__*/ (forwardRef as forwardRefType)(funct
         />
       </VisuallyHidden>
       {renderProps.children}
-    </dom.label>
+    </label>
   );
 });

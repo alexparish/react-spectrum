@@ -1877,6 +1877,7 @@ describe('Table', () => {
       'Foo 5Bar 5'
     ]);
     for (let row of rows) {
+      expect(row.tagName).toBe('DIV');
       expect(row).toHaveAttribute('aria-rowindex');
     }
 
@@ -1913,6 +1914,43 @@ describe('Table', () => {
       'Foo 13Bar 13',
       'Foo 49Bar 49'
     ]);
+  });
+
+  it('should support custom render functions with a virtualizer', () => {
+    // eslint-disable-next-line no-unused-vars
+    using _width = jest
+      .spyOn(window.HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(100);
+    // eslint-disable-next-line no-unused-vars
+    using _height = jest
+      .spyOn(window.HTMLElement.prototype, 'clientHeight', 'get')
+      .mockReturnValue(100);
+
+    let renderDiv = props => <div {...props} data-custom="true" />;
+    let {getAllByRole} = render(
+      <Virtualizer layout={TableLayout} layoutOptions={{rowHeight: 25}}>
+        <Table aria-label="Test">
+          <TableHeader>
+            <Column isRowHeader render={renderDiv}>
+              Foo
+            </Column>
+          </TableHeader>
+          <TableBody>
+            <Row render={renderDiv}>
+              <Cell render={renderDiv}>Foo 1</Cell>
+            </Row>
+          </TableBody>
+        </Table>
+      </Virtualizer>
+    );
+
+    for (let element of [
+      getAllByRole('columnheader')[0],
+      getAllByRole('row')[1],
+      getAllByRole('rowheader')[0]
+    ]) {
+      expect(element).toHaveAttribute('data-custom', 'true');
+    }
   });
 
   it('should support nested collections with colliding keys', async () => {

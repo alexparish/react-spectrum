@@ -22,6 +22,7 @@ import {
   RenderProps,
   SlotProps,
   useContextProps,
+  useDOMElement,
   useRenderProps,
   useSlottedContext
 } from './utils';
@@ -411,10 +412,12 @@ export const SwitchButton = /*#__PURE__*/ (forwardRef as forwardRefType)(functio
   delete DOMProps.id;
   delete DOMProps.onClick;
 
-  return (
-    <dom.label
+  let [domRef, renderElement] = useDOMElement('label', renderProps.render, ref);
+
+  return renderElement(
+    <label
       {...mergeProps(DOMProps, labelProps, hoverProps, renderProps)}
-      ref={ref}
+      ref={domRef}
       slot={props.slot || undefined}
       data-selected={isSelected || undefined}
       data-pressed={isPressed || undefined}
@@ -429,6 +432,6 @@ export const SwitchButton = /*#__PURE__*/ (forwardRef as forwardRefType)(functio
         <input {...mergeProps(inputProps, focusProps)} ref={inputRef} />
       </VisuallyHidden>
       {renderProps.children}
-    </dom.label>
+    </label>
   );
 });

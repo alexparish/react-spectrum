@@ -16,10 +16,10 @@ import {ButtonRenderProps} from './Button';
 import {
   ClassNameOrFunction,
   ContextValue,
-  dom,
   RenderProps,
   SlotProps,
   useContextProps,
+  useDOMElement,
   useRenderProps
 } from './utils';
 import {filterDOMProps} from 'react-aria/filterDOMProps';
@@ -125,10 +125,12 @@ export const ToggleButton = /*#__PURE__*/ (forwardRef as forwardRefType)(functio
   delete DOMProps.id;
   delete DOMProps.onClick;
 
-  return (
-    <dom.button
+  let [domRef, renderElement] = useDOMElement('button', renderProps.render, ref);
+
+  return renderElement(
+    <button
       {...mergeProps(DOMProps, renderProps, buttonProps, focusProps, hoverProps)}
-      ref={ref}
+      ref={domRef}
       slot={props.slot || undefined}
       data-focused={isFocused || undefined}
       data-disabled={isDisabled || undefined}
@@ -139,6 +141,6 @@ export const ToggleButton = /*#__PURE__*/ (forwardRef as forwardRefType)(functio
       <SelectionIndicatorContext.Provider value={{isSelected}}>
         {renderProps.children}
       </SelectionIndicatorContext.Provider>
-    </dom.button>
+    </button>
   );
 });

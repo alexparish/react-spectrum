@@ -16,10 +16,10 @@ import {AriaButtonProps, useButton} from 'react-aria/useButton';
 import {
   ClassNameOrFunction,
   ContextValue,
-  dom,
   RenderProps,
   SlotProps,
   useContextProps,
+  useDOMElement,
   useRenderProps
 } from './utils';
 import {createHideableComponent} from 'react-aria/private/collections/Hidden';
@@ -166,8 +166,10 @@ export const Button = /*#__PURE__*/ createHideableComponent(function Button(
   let DOMProps = filterDOMProps(props, {global: true});
   delete DOMProps.onClick;
 
-  return (
-    <dom.button
+  let [domRef, renderElement] = useDOMElement('button', renderProps.render, ref);
+
+  return renderElement(
+    <button
       {...mergeProps(
         DOMProps,
         ctx.nativeDragProps,
@@ -180,7 +182,7 @@ export const Button = /*#__PURE__*/ createHideableComponent(function Button(
       // We do this by changing the button's type to button.
       type={buttonProps.type === 'submit' && isPending ? 'button' : buttonProps.type}
       id={buttonId}
-      ref={ref}
+      ref={domRef}
       aria-labelledby={ariaLabelledby}
       slot={props.slot || undefined}
       aria-disabled={isPending ? 'true' : buttonProps['aria-disabled']}
@@ -193,7 +195,7 @@ export const Button = /*#__PURE__*/ createHideableComponent(function Button(
       <ProgressBarContext.Provider value={{id: progressId}}>
         {renderProps.children}
       </ProgressBarContext.Provider>
-    </dom.button>
+    </button>
   );
 });
 

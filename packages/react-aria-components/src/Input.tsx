@@ -13,9 +13,9 @@
 import {
   ClassNameOrFunction,
   ContextValue,
-  dom,
   StyleRenderProps,
   useContextProps,
+  useDOMElement,
   useRenderProps
 } from './utils';
 import {createHideableComponent} from 'react-aria/private/collections/Hidden';
@@ -116,11 +116,13 @@ export const Input = /*#__PURE__*/ createHideableComponent(function Input(
     defaultClassName: 'react-aria-Input'
   });
 
-  return (
-    <dom.input
+  let [domRef, renderElement] = useDOMElement('input', renderProps.render, ref);
+
+  return renderElement(
+    <input
       {...mergeProps(filterHoverProps(props), focusProps, hoverProps)}
       {...renderProps}
-      ref={ref}
+      ref={domRef}
       data-focused={isFocused || undefined}
       data-disabled={props.disabled || undefined}
       data-hovered={isHovered || undefined}

@@ -15,11 +15,11 @@ import {AriaLinkOptions, useLink} from 'react-aria/useLink';
 import {
   ClassNameOrFunction,
   ContextValue,
-  dom,
   PossibleLinkDOMRenderProps,
   RenderProps,
   SlotProps,
   useContextProps,
+  useDOMElement,
   useRenderProps
 } from './utils';
 import {DOMProps, forwardRefType, GlobalDOMAttributes} from '@react-types/shared';
@@ -99,9 +99,8 @@ export const Link = /*#__PURE__*/ (forwardRef as forwardRefType)(function Link(
 ) {
   [props, ref] = useContextProps(props, ref, LinkContext);
 
-  let elementType = props.href && !props.isDisabled ? 'a' : 'span';
-  let {linkProps, isPressed} = useLink({...props, elementType}, ref);
-  let ElementType = dom[elementType];
+  let ElementType = props.href && !props.isDisabled ? ('a' as const) : ('span' as const);
+  let {linkProps, isPressed} = useLink({...props, elementType: ElementType}, ref);
 
   let {hoverProps, isHovered} = useHover(props);
   let {focusProps, isFocused, isFocusVisible} = useFocusRing();
@@ -122,9 +121,11 @@ export const Link = /*#__PURE__*/ (forwardRef as forwardRefType)(function Link(
   let DOMProps = filterDOMProps(props, {global: true});
   delete DOMProps.onClick;
 
-  return (
+  let [domRef, renderElement] = useDOMElement(ElementType, renderProps.render, ref);
+
+  return renderElement(
     <ElementType
-      ref={ref}
+      ref={domRef}
       slot={props.slot || undefined}
       {...mergeProps(DOMProps, renderProps, linkProps, hoverProps, focusProps)}
       data-focused={isFocused || undefined}

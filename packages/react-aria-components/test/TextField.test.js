@@ -82,6 +82,7 @@ describe('TextField', () => {
 
     it('should support custom render function', () => {
       let Control = component;
+      let ElementType = name.toLowerCase();
       let {getByRole} = render(
         <TextField
           render={({children, ...props}) => (
@@ -91,10 +92,11 @@ describe('TextField', () => {
               <Text slot="description">Enter your first name</Text>
             </div>
           )}>
-          <Control />
+          <Control render={props => <ElementType {...props} data-custom="true" />} />
         </TextField>
       );
       let input = getByRole('textbox', {name: 'First name'});
+      expect(input).toHaveAttribute('data-custom', 'true');
       expect(input).toHaveAccessibleDescription('Enter your first name');
       let field = input.closest('.react-aria-TextField');
       expect(field).toHaveAttribute('data-custom', 'true');

@@ -24,6 +24,7 @@ import React, {
   JSX,
   ReactElement,
   ReactNode,
+  Ref,
   RefCallback,
   useCallback,
   useContext,
@@ -466,13 +467,15 @@ export interface PossibleLinkDOMRenderProps<Fallback extends keyof React.JSX.Int
   ) => ReactElement;
 }
 
-function DOMElement(
+// Returns a ref that also tracks the element, to warn about mistakes in a custom `render` function.
+function useRenderRef(
   ElementType: string,
-  props: DOMRenderProps<any, any> & AllHTMLAttributes<HTMLElement>,
-  forwardedRef: ForwardedRef<HTMLElement>
+  render: DOMRenderFunction<any, any> | undefined,
+  forwardedRef: ForwardedRef<any>
 ) {
-  let {render, ...otherProps} = props;
   let elementRef = useRef<HTMLElement | null>(null);
+  // The refs are only set when the element mounts, not during render.
+  // oxlint-disable-next-line react/refs
   let ref = useMemo(() => mergeRefs(forwardedRef, elementRef), [forwardedRef, elementRef]);
 
   useLayoutEffect(() => {
@@ -488,6 +491,17 @@ function DOMElement(
       }
     }
   }, [ElementType, render]);
+
+  return ref;
+}
+
+function DOMElement(
+  ElementType: string,
+  props: DOMRenderProps<any, any> & AllHTMLAttributes<HTMLElement>,
+  forwardedRef: ForwardedRef<HTMLElement>
+) {
+  let {render, ...otherProps} = props;
+  let ref = useRenderRef(ElementType, render, forwardedRef);
 
   let domProps: any = {...otherProps, ref};
   if (render) {
@@ -524,3 +538,44 @@ export const dom = new Proxy(
     }
   }
 ) as DOMComponents;
+
+/**
+ * Supports a custom `render` function like a `dom` component, but without one, this doesn't add a
+ * component to the tree or copy the props again. Returns a ref to pass to the element, and a
+ * function to call with the element. Components must return its result directly, so that the docs
+ * find them.
+ */
+export function useDOMElement<E extends keyof React.JSX.IntrinsicElements>(
+  type: E,
+  render: DOMRenderFunction<E, any> | undefined,
+  forwardedRef: ForwardedRef<any>
+): [Ref<any>, (element: ReactElement<any>) => ReactElement] {
+  // Custom render functions may use hooks, so they need their own component. One that is added later
+  // is called directly instead, because switching to a component would remount the DOM element.
+  let [mounted, setMounted] = useState({type, needsComponent: !!render});
+  if (mounted.type !== type) {
+    // A different type of element should always remount, and a `dom` component ensures that. Update the
+    // variable too, because `render` might be called below before React renders again.
+    mounted = {type, needsComponent: true};
+    setMounted(mounted);
+  }
+
+  let {needsComponent} = mounted;
+  let ref = useRenderRef(type, needsComponent ? undefined : render, forwardedRef);
+
+  let renderElement = (element: ReactElement<any>) => {
+    if (needsComponent) {
+      let ElementType: any = dom[type];
+      return <ElementType {...element.props} ref={forwardedRef} />;
+    }
+
+    if (render) {
+      let {render: _, ...domProps} = element.props;
+      return render({...domProps, ref}, undefined);
+    }
+
+    return element;
+  };
+
+  return [ref, renderElement];
+}
