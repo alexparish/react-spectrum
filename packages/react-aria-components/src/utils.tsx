@@ -333,7 +333,12 @@ export function useContextProps<T, U extends SlotProps, E extends Element>(
 ): [T, RefObject<E | null>] {
   let ctx = useSlottedContext(context, props.slot) || {};
   let {ref: contextRef, ...contextProps} = ctx as any;
-  let mergedRef = useObjectRef(useMemo(() => mergeRefs(ref, contextRef), [ref, contextRef]));
+  let mergedRef = useObjectRef<E>(
+    useMemo(
+      () => (ref && contextRef ? mergeRefs(ref, contextRef) : ref || contextRef),
+      [ref, contextRef]
+    )
+  );
   let mergedProps = mergeProps(contextProps, props) as unknown as T;
 
   // mergeProps does not merge `style`. Adding this there might be a breaking change.

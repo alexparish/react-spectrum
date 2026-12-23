@@ -143,6 +143,35 @@ describe('Button', () => {
     expect(button).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('should support refs from props and context', () => {
+    let cleanup = jest.fn();
+    let propRef = jest.fn(() => cleanup);
+    let contextRef = React.createRef();
+    let Example = ({hasPropRef, hasContextRef}) => (
+      <ButtonContext.Provider value={{ref: hasContextRef ? contextRef : undefined}}>
+        <Button ref={hasPropRef ? propRef : undefined}>Test</Button>
+      </ButtonContext.Provider>
+    );
+
+    let {getByRole, rerender} = render(<Example hasPropRef />);
+    let button = getByRole('button');
+    expect(propRef).toHaveBeenLastCalledWith(button);
+    expect(cleanup).not.toHaveBeenCalled();
+
+    rerender(<Example hasPropRef hasContextRef />);
+    expect(propRef).toHaveBeenLastCalledWith(button);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(contextRef.current).toBe(button);
+
+    rerender(<Example hasContextRef />);
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    expect(contextRef.current).toBe(button);
+
+    rerender(<Example />);
+    expect(contextRef.current).toBe(null);
+    expect(propRef).toHaveBeenCalledTimes(2);
+  });
+
   it('should support slot', () => {
     let {getByRole} = render(
       <ButtonContext.Provider value={{slots: {test: {'aria-label': 'test'}}}}>

@@ -50,8 +50,15 @@ export function useObjectRef<T>(
     [ref]
   );
 
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    // Without a ref, there is nothing to forward to. If a previous ref hasn't been cleaned up yet, that
+    // still happens when the returned ref is next set.
+    // oxlint-disable-next-line react/refs
+    if (!ref && !cleanupRef.current) {
+      return objRef;
+    }
+
+    return {
       get current() {
         return objRef.current;
       },
@@ -66,7 +73,6 @@ export function useObjectRef<T>(
           cleanupRef.current = refEffect(value);
         }
       }
-    }),
-    [refEffect]
-  );
+    };
+  }, [ref, refEffect]);
 }

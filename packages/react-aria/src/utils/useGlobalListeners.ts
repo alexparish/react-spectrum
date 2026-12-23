@@ -47,25 +47,25 @@ interface GlobalListeners {
 }
 
 export function useGlobalListeners(): GlobalListeners {
-  let globalListeners = useRef(new Map());
+  let globalListeners = useRef<Map<any, any> | null>(null);
   let addGlobalListener = useCallback((eventTarget, type, listener, options) => {
     // Make sure we remove the listener after it is called with the `once` option.
     let fn = options?.once
       ? (...args) => {
-          globalListeners.current.delete(listener);
+          globalListeners.current?.delete(listener);
           listener(...args);
         }
       : listener;
-    globalListeners.current.set(listener, {type, eventTarget, fn, options});
+    (globalListeners.current ??= new Map()).set(listener, {type, eventTarget, fn, options});
     eventTarget.addEventListener(type, fn, options);
   }, []);
   let removeGlobalListener = useCallback((eventTarget, type, listener, options) => {
-    let fn = globalListeners.current.get(listener)?.fn || listener;
+    let fn = globalListeners.current?.get(listener)?.fn || listener;
     eventTarget.removeEventListener(type, fn, options);
-    globalListeners.current.delete(listener);
+    globalListeners.current?.delete(listener);
   }, []);
   let removeAllGlobalListeners = useCallback(() => {
-    globalListeners.current.forEach((value, key) => {
+    globalListeners.current?.forEach((value, key) => {
       removeGlobalListener(value.eventTarget, value.type, key, value.options);
     });
   }, [removeGlobalListener]);

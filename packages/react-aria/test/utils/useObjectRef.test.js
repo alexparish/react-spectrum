@@ -182,4 +182,45 @@ describe('useObjectRef', () => {
     // Ref callback never called with null when cleanup is returned
     expect(nullHandler).toHaveBeenCalledTimes(0);
   });
+
+  it('supports adding, changing and removing a ref', () => {
+    const calls = [];
+    const createRef = name => el => {
+      calls.push(`${name} ${el ? 'attached' : 'detached'}`);
+    };
+
+    const TextField = ({inputRef}) => {
+      const ref = useObjectRef(inputRef);
+      useEffect(() => {
+        expect(ref.current).toBe(screen.getByRole('textbox'));
+      });
+      return <input ref={ref} />;
+    };
+
+    const {rerender} = render(<TextField />);
+    rerender(<TextField inputRef={createRef('first')} />);
+    rerender(<TextField inputRef={createRef('second')} />);
+    rerender(<TextField />);
+
+    expect(calls).toEqual([
+      'first attached',
+      'first detached',
+      'second attached',
+      'second detached'
+    ]);
+  });
+
+  it('cleans up a removed ref when the returned ref is set manually', () => {
+    const cleanUp = jest.fn();
+    const {result, rerender} = renderHook(({inputRef}) => useObjectRef(inputRef), {
+      initialProps: {inputRef: () => cleanUp}
+    });
+    result.current.current = 'foo';
+
+    rerender({inputRef: undefined});
+    expect(cleanUp).not.toHaveBeenCalled();
+
+    result.current.current = null;
+    expect(cleanUp).toHaveBeenCalledTimes(1);
+  });
 });
